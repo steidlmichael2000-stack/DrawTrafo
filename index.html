@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrawTrafo – Koordinatentransformation für DXF</title>
+<style>
+  :root { --blau: #1761a3; --grau: #6b7280; --rand: #d1d5db; --hell: #f3f4f6; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, "Segoe UI", Arial, sans-serif; margin: 0; color: #111827; background: #fff; }
+  main { max-width: 820px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 24px; margin: 0 0 2px; }
+  h1 span { color: var(--blau); }
+  .unter { color: var(--grau); margin: 0 0 22px; }
+  h2 { font-size: 15px; margin: 26px 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--grau); }
+  #ablage { border: 2px dashed var(--rand); border-radius: 10px; padding: 22px; text-align: center; background: var(--hell); }
+  #ablage.ueber { border-color: var(--blau); background: #e8f0f9; }
+  #dateiinfo, #ntv2info { color: var(--grau); margin-top: 8px; font-size: 14px; }
+  .reihe { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; align-items: center; }
+  #syswahl[hidden] { display: none !important; }
+  select, input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--rand); border-radius: 6px; width: 100%; }
+  input#dz { width: 120px; }
+  label.wahl { display: block; margin: 4px 0; }
+  #hinweis { font-size: 14px; color: #374151; background: #fffbeb; border-left: 3px solid #f59e0b; padding: 8px 10px; margin-top: 12px; }
+  #hinweis:empty { display: none; }
+  button { font: inherit; padding: 9px 18px; border-radius: 6px; border: 1px solid var(--blau); background: var(--blau); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.zweit { background: #fff; color: var(--blau); }
+  #protokoll { white-space: pre-wrap; font: 13px/1.5 Consolas, monospace; background: var(--hell); padding: 12px; border-radius: 8px; margin-top: 14px; }
+  #protokoll:empty { display: none; }
+  .klein { font-size: 13px; color: var(--grau); }
+  .pkt { display: flex; gap: 8px; }
+  #pktaus { font: 14px Consolas, monospace; margin-top: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Draw<span>Trafo</span></h1>
+  <p class="unter">Koordinatentransformation von DXF-Zeichnungen – UTM32, DB_REF und DHDN. Alles wird im Browser gerechnet, die Dateien verlassen den Rechner nicht.</p>
+
+  <h2>1 · Zeichnung</h2>
+  <div id="ablage">
+    DXF-Datei hierher ziehen oder <input type="file" id="datei" accept=".dxf">
+    <div id="dateiinfo"></div>
+  </div>
+
+  <h2>2 · Transformation</h2>
+  <label class="wahl"><input type="radio" name="modus" id="m_sys" checked> Zwischen Bezugssystemen (UTM32, DB_REF, DHDN)</label>
+  <label class="wahl"><input type="radio" name="modus" id="m_par"> Eigene Parameter – Helmert in der Ebene (z. B. aus gl-survey, Passpunkte)</label>
+
+  <div id="parwahl" hidden>
+    <p class="klein">Schreibweise wie gl-survey: R' = tR + m·(R·cos α + H·sin α), H' = tH + m·(−R·sin α + H·cos α), α im Uhrzeigersinn in gon.
+      Die Restfehlerverteilung von gl-survey wird nicht nachgebildet (bei Restklaffen von wenigen mm macht das nur wenige mm aus).</p>
+    <div class="reihe">
+      <label for="p_tr">tR [m]</label><input type="text" id="p_tr" inputmode="decimal">
+      <label for="p_th">tH [m]</label><input type="text" id="p_th" inputmode="decimal">
+      <label for="p_rot">α [gon]</label><input type="text" id="p_rot" inputmode="decimal">
+      <label for="p_m">Maßstab</label><input type="text" id="p_m" value="1" inputmode="decimal">
+      <span></span><label class="wahl"><input type="checkbox" id="p_umk"> umgekehrt anwenden (Ziel → Start)</label>
+    </div>
+    <p class="klein" style="margin-top:12px">Protokoll von gl-survey oder Passpunkte einfügen (je Zeile „Nr R H R' H'“ oder Start- und Zielzeile untereinander wie im Protokoll):</p>
+    <textarea id="p_text" rows="6" style="width:100%;font:13px Consolas,monospace"></textarea>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+      <button class="zweit" id="p_lesen">Übernehmen</button>
+      <label class="wahl"><input type="checkbox" id="p_massstab"> beim Berechnen Maßstab mitbestimmen</label>
+    </div>
+    <div id="p_info" style="white-space:pre-wrap;font:13px/1.5 Consolas,monospace;margin-top:8px"></div>
+  </div>
+
+  <div class="reihe" id="syswahl" style="margin-top:12px">
+    <label for="von">Von</label><select id="von"></select>
+    <label for="nach">Nach</label><select id="nach"></select>
+    <span></span><label class="wahl" id="zonewahl" hidden><input type="checkbox" id="mitzone"> Rechtswert mit Zonenziffer 32</label>
+  </div>
+  <div class="reihe" style="margin-top:8px">
+    <label for="dz">Höhe</label><div><input type="text" id="dz" placeholder="0,000" inputmode="decimal"> m auf alle Z-Werte</div>
+  </div>
+
+  <div id="gitterwahl" hidden>
+    <h2>Gitter für DHDN</h2>
+    <label class="wahl"><input type="radio" name="gitter" id="g_beta" checked> BeTA2007 (eingebaut, bundesweit, Dezimeter)</label>
+    <label class="wahl"><input type="radio" name="gitter" id="g_ntv2"> Eigene NTv2-Datei (*.gsb), z. B. BY-KanU des Regierungsbezirks:
+      <input type="file" id="ntv2datei" accept=".gsb" disabled></label>
+    <div id="ntv2info"></div>
+    <p class="klein">Große Dateien (mehrere GB) sind kein Problem – gelesen wird nur der Ausschnitt um die Zeichnung.</p>
+  </div>
+  <div id="hinweis"></div>
+
+  <h2>3 · Umrechnen</h2>
+  <button id="los" disabled>Umrechnen und speichern</button>
+  <div id="protokoll"></div>
+
+  <h2>Kontrolle: einzelner Punkt</h2>
+  <p class="klein">Rechts- und Hochwert (und Höhe) im Quellsystem – zum Vergleich mit anderen Programmen.</p>
+  <div class="pkt"><input type="text" id="pkt" placeholder="598000.000 5541800.000"><button class="zweit" id="pktlos">Rechnen</button></div>
+  <div id="pktaus"></div>
+
+  <h2>Was umgerechnet wird</h2>
+  <p class="klein">Linien, Polylinien (auch 3D), Punkte, Kreise, Bögen, Ellipsen, Splines, Schraffuren, Texte, Blöcke mit Attributen, Bilder.
+  Jeder Punkt wird streng umgerechnet; Texte, Blöcke und Bögen drehen mit der örtlichen Gitterrichtung, Text- und Blockgrößen bleiben.
+  Blockdefinitionen und Papierbereich bleiben unverändert. Nur ASCII-DXF; Einheit Meter.
+  Gitterdateien werden nicht mitgeliefert (außer BeTA2007, freie Weitergabe durch die AdV).</p>
+  <p class="klein">Quellcode: <a href="https://github.com/steidlmichael2000-stack/DrawTrafo">github.com/steidlmichael2000-stack/DrawTrafo</a> · GPL-3.0</p>
+</main>
+<script src="js/trafo.js"></script>
+<script src="js/ntv2.js"></script>
+<script src="js/dxf.js"></script>
+<script src="js/beta2007.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
