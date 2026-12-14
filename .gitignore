@@ -1,0 +1,10 @@
+# Gitterdateien - Nutzungsbedingungen der Herausgeber, nie einchecken
+*.gsb
+*.gsa
+*.zip
+# Projekt- und Katasterdaten
+*.dxf
+*.dwg
+*.pdf
+# Ausnahme: selbst erzeugte Testdaten
+!test/daten/*.dxf
